@@ -28,7 +28,7 @@
 
 - 所有操作以 MCP 身份执行：读取类工具使用 `mcp` 用户名查询指令详情，回复会话时 `actor` 记为 `mcp`。
 - 输出经 `McpViews` 白名单投影，隐藏 token、游标、原始上游 ID 与 Secret 名称；时间字段保留 ISO 字符串，空值不输出。
-- 失败沿用 `McpToolSupport` 错误映射：400/422 → `INVALID_ARGUMENT`，404 → `NOT_FOUND`，409 → `CONFLICT`，超时 → `TOOL_TIMEOUT`，其他 → `INTERNAL`（不泄漏异常正文）。
+- 失败沿用 `McpToolSupport` 错误映射：400/422 → `INVALID_ARGUMENT`，404 → `NOT_FOUND`，409 → `CONFLICT`，403 → `FORBIDDEN`，超时 → `TOOL_TIMEOUT`，其他 → `INTERNAL`（不泄漏异常正文）。
 - 权限由 MCP Server 统一控制，插件内使用 `Mono.just(true)` 占位。
 
 ## 验证
