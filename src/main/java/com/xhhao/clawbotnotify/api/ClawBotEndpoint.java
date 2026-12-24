@@ -6,6 +6,7 @@ import static org.springdoc.core.fn.builders.requestbody.Builder.requestBodyBuil
 import static org.springdoc.webflux.core.fn.SpringdocRouteBuilder.route;
 
 import com.xhhao.clawbotnotify.binding.BindingService;
+import com.xhhao.clawbotnotify.cs.CsConsoleService;
 import com.xhhao.clawbotnotify.delivery.TestDeliveryService;
 import io.swagger.v3.oas.annotations.enums.ParameterIn;
 import org.springdoc.core.fn.builders.operation.Builder;
@@ -23,10 +24,12 @@ import run.halo.app.extension.GroupVersion;
 public class ClawBotEndpoint implements CustomEndpoint {
     private final BindingService bindings;
     private final TestDeliveryService deliveries;
+    private final CsConsoleService sessions;
 
-    public ClawBotEndpoint(BindingService bindings, TestDeliveryService deliveries) {
+    public ClawBotEndpoint(BindingService bindings, TestDeliveryService deliveries, CsConsoleService sessions) {
         this.bindings = bindings;
         this.deliveries = deliveries;
+        this.sessions = sessions;
     }
 
     @Override
@@ -91,6 +94,45 @@ public class ClawBotEndpoint implements CustomEndpoint {
                                     .name("size")
                                     .implementation(Integer.class));
                         })
+                .GET(
+                        "/cs/sessions",
+                        r -> ok(sessions.list(
+                                r.queryParam("state").orElse(null),
+                                number(r, "page", 1, Integer.MAX_VALUE),
+                                number(r, "size", 20, 100))),
+                        b -> {
+                            operation(b, "ListClawBotChatSessions", CsConsoleService.SessionPage.class);
+                            b.parameter(parameterBuilder()
+                                    .in(ParameterIn.QUERY)
+                                    .name("state")
+                                    .implementation(String.class));
+                            b.parameter(parameterBuilder()
+                                    .in(ParameterIn.QUERY)
+                                    .name("page")
+                                    .implementation(Integer.class));
+                            b.parameter(parameterBuilder()
+                                    .in(ParameterIn.QUERY)
+                                    .name("size")
+                                    .implementation(Integer.class));
+                        })
+                .GET("/cs/sessions/{name}", r -> ok(sessions.detail(r.pathVariable("name"))), b -> {
+                    operation(b, "GetClawBotChatSession", CsConsoleService.SessionDetail.class);
+                    namePath(b);
+                })
+                .POST(
+                        "/cs/sessions/{name}/messages",
+                        r -> body(r, ChatReplyRequest.class)
+                                .flatMap(p -> ok(sessions.reply(
+                                        r.pathVariable("name"), p.text(), p.clientMessageId(), username(r)))),
+                        b -> {
+                            operation(b, "ReplyClawBotChatSession", CsConsoleService.SessionDetail.class);
+                            namePath(b);
+                            b.requestBody(requestBodyBuilder().required(true).implementation(ChatReplyRequest.class));
+                        })
+                .POST("/cs/sessions/{name}/close", r -> ok(sessions.close(r.pathVariable("name"))), b -> {
+                    operation(b, "CloseClawBotChatSession", CsConsoleService.SessionRow.class);
+                    namePath(b);
+                })
                 .build()
                 .filter((request, next) -> admin(request)
                         .flatMap(name -> {
@@ -127,12 +169,27 @@ public class ClawBotEndpoint implements CustomEndpoint {
                 .implementation(String.class));
     }
 
+    private static void namePath(Builder b) {
+        b.parameter(parameterBuilder()
+                .in(ParameterIn.PATH)
+                .name("name")
+                .required(true)
+                .implementation(String.class));
+    }
+
     private static void idempotency(Builder b) {
         b.parameter(parameterBuilder()
                 .in(ParameterIn.HEADER)
                 .name("Idempotency-Key")
                 .required(true)
                 .implementation(String.class));
+    }
+
+    public record ChatReplyRequest(String text, String clientMessageId) {
+        @Override
+        public String toString() {
+            return "ChatReplyRequest[REDACTED]";
+        }
     }
 
     public record VerifyCodeRequest(String code) {

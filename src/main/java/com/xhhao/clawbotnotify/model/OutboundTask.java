@@ -50,6 +50,14 @@ public class OutboundTask extends AbstractExtension {
 
         private String shortCode;
         private String commandName;
+
+        /** Customer-service routing: which conversation and which message triggered this notice. */
+        private String sessionName;
+
+        private String sessionCode;
+
+        private String csMessageName;
+
         private Instant nextAttemptAt;
         private long contextVersion;
         private String quoteTextHash;

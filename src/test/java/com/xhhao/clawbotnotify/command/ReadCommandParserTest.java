@@ -17,6 +17,15 @@ class ReadCommandParserTest {
         assertThat(ReadCommandParser.parse("帮助").orElseThrow().type()).isEqualTo(Type.HELP);
     }
 
+    @Test
+    void customerServiceCodesReadTheConversation() {
+        assertThat(ReadCommandParser.parse(" 查看 k-e2mtw4 ").orElseThrow())
+                .isEqualTo(new ReadCommandParser.Parsed(Type.CS_VIEW, 1, "K-E2MTW4"));
+        // The comment prefix must not be accepted for a conversation, and vice versa.
+        assertThat(ReadCommandParser.parse("查看 C-E2MTW4").orElseThrow().type()).isEqualTo(Type.VIEW);
+        assertThat(ReadCommandParser.parse("查看 K-短").orElseThrow().type()).isEqualTo(Type.INVALID);
+    }
+
     @ParameterizedTest
     @ValueSource(strings = {"你好", "请查看 C-7K2P", "这是评论：回复 C-7K2P 好的", "开始聊天", "帮助我回复"})
     void ignoresOrdinaryConversationAndEmbeddedCommands(String text) {

@@ -1,0 +1,297 @@
+.clawbot-cs {
+  --clawbot-accent: #07c160;
+  --clawbot-bg: #ffffff;
+  --clawbot-fg: #1f2329;
+  --clawbot-sub: #8a919f;
+  --clawbot-line: rgba(0, 0, 0, 0.08);
+  --clawbot-bubble: #f2f3f5;
+  position: fixed;
+  bottom: 24px;
+  z-index: 2147483000;
+  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Hiragino Sans GB",
+    "Microsoft YaHei", sans-serif;
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--clawbot-fg);
+}
+
+.clawbot-cs--right {
+  right: 24px;
+}
+
+.clawbot-cs--left {
+  left: 24px;
+}
+
+.clawbot-cs *,
+.clawbot-cs *::before,
+.clawbot-cs *::after {
+  box-sizing: border-box;
+}
+
+.clawbot-cs__launcher {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 46px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 23px;
+  background: var(--clawbot-accent);
+  color: #fff;
+  font-size: 14px;
+  font-weight: 500;
+  cursor: pointer;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.18);
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.clawbot-cs__launcher:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.22);
+}
+
+.clawbot-cs__launcher:focus-visible {
+  outline: 2px solid var(--clawbot-accent);
+  outline-offset: 3px;
+}
+
+.clawbot-cs__panel {
+  position: absolute;
+  bottom: 58px;
+  width: 340px;
+  max-width: calc(100vw - 32px);
+  height: 460px;
+  max-height: calc(100vh - 120px);
+  display: none;
+  flex-direction: column;
+  overflow: hidden;
+  border-radius: 14px;
+  background: var(--clawbot-bg);
+  box-shadow: 0 12px 40px rgba(0, 0, 0, 0.22);
+}
+
+.clawbot-cs--right .clawbot-cs__panel {
+  right: 0;
+}
+
+.clawbot-cs--left .clawbot-cs__panel {
+  left: 0;
+}
+
+.clawbot-cs--open .clawbot-cs__panel {
+  display: flex;
+}
+
+.clawbot-cs__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 16px;
+  background: var(--clawbot-accent);
+  color: #fff;
+}
+
+.clawbot-cs__title {
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.clawbot-cs__close {
+  width: 28px;
+  height: 28px;
+  border: 0;
+  border-radius: 6px;
+  background: transparent;
+  color: #fff;
+  font-size: 18px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.clawbot-cs__close:hover {
+  background: rgba(255, 255, 255, 0.18);
+}
+
+.clawbot-cs__list {
+  flex: 1;
+  overflow-y: auto;
+  padding: 14px 14px 4px;
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  background: #fafbfc;
+}
+
+.clawbot-cs__hint {
+  color: var(--clawbot-sub);
+  font-size: 12.5px;
+  text-align: center;
+  padding: 6px 8px;
+}
+
+.clawbot-cs__msg {
+  max-width: 82%;
+  padding: 9px 12px;
+  border-radius: 12px;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.clawbot-cs__msg--visitor {
+  align-self: flex-end;
+  background: var(--clawbot-accent);
+  color: #fff;
+  border-bottom-right-radius: 4px;
+}
+
+.clawbot-cs__msg--agent {
+  align-self: flex-start;
+  background: var(--clawbot-bubble);
+  color: var(--clawbot-fg);
+  border-bottom-left-radius: 4px;
+}
+
+.clawbot-cs__msg--failed {
+  opacity: 0.75;
+}
+
+.clawbot-cs__meta {
+  align-self: flex-end;
+  color: var(--clawbot-sub);
+  font-size: 11.5px;
+  margin-top: -6px;
+}
+
+.clawbot-cs__foot {
+  border-top: 1px solid var(--clawbot-line);
+  padding: 10px 12px;
+  background: var(--clawbot-bg);
+}
+
+.clawbot-cs__email {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 0;
+  margin-bottom: 8px;
+}
+
+.clawbot-cs__email:empty {
+  display: none;
+  margin: 0;
+}
+
+.clawbot-cs__email-link {
+  border: 0;
+  background: transparent;
+  padding: 0;
+  color: var(--clawbot-sub);
+  font: inherit;
+  font-size: 12.5px;
+  text-decoration: underline;
+  cursor: pointer;
+}
+
+.clawbot-cs__email-note {
+  color: var(--clawbot-sub);
+  font-size: 12.5px;
+}
+
+.clawbot-cs__email-input {
+  flex: 1;
+  min-width: 0;
+  height: 30px;
+  padding: 0 8px;
+  border: 1px solid var(--clawbot-line);
+  border-radius: 6px;
+  font: inherit;
+  font-size: 13px;
+  color: inherit;
+  background: var(--clawbot-bg);
+  outline: none;
+}
+
+.clawbot-cs__email-input:focus {
+  border-color: var(--clawbot-accent);
+}
+
+.clawbot-cs__email-save {
+  height: 30px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 6px;
+  background: var(--clawbot-accent);
+  color: #fff;
+  font-size: 12.5px;
+  cursor: pointer;
+}
+
+.clawbot-cs__input {
+  width: 100%;
+  min-height: 64px;
+  max-height: 120px;
+  resize: none;
+  border: 1px solid var(--clawbot-line);
+  border-radius: 8px;
+  padding: 8px 10px;
+  font: inherit;
+  color: inherit;
+  background: var(--clawbot-bg);
+  outline: none;
+}
+
+.clawbot-cs__input:focus {
+  border-color: var(--clawbot-accent);
+}
+
+.clawbot-cs__actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.clawbot-cs__status {
+  color: var(--clawbot-sub);
+  font-size: 12px;
+  min-height: 16px;
+}
+
+.clawbot-cs__send {
+  height: 34px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--clawbot-accent);
+  color: #fff;
+  font-size: 13.5px;
+  cursor: pointer;
+}
+
+.clawbot-cs__send:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+
+@media (max-width: 480px) {
+  .clawbot-cs {
+    bottom: 16px;
+    right: 16px;
+    left: 16px;
+  }
+
+  .clawbot-cs--left {
+    left: 16px;
+  }
+
+  .clawbot-cs__panel {
+    position: fixed;
+    left: 12px;
+    right: 12px;
+    bottom: 78px;
+    width: auto;
+    height: 62vh;
+  }
+}

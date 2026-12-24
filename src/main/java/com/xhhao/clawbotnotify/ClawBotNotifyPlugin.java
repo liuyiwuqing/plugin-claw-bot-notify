@@ -3,6 +3,8 @@ package com.xhhao.clawbotnotify;
 import com.xhhao.clawbotnotify.assistant.runtime.AssistantMaintenance;
 import com.xhhao.clawbotnotify.assistant.summary.BlogSummaryScheduler;
 import com.xhhao.clawbotnotify.binding.BindingService;
+import com.xhhao.clawbotnotify.model.ChatMessage;
+import com.xhhao.clawbotnotify.model.ChatSession;
 import com.xhhao.clawbotnotify.model.CommentLink;
 import com.xhhao.clawbotnotify.model.InboundCommand;
 import com.xhhao.clawbotnotify.model.OutboundTask;
@@ -116,6 +118,37 @@ public class ClawBotNotifyPlugin extends BasePlugin {
                     .indexFunc(t -> t.getSpec().getState().name()));
         });
         // Fields used by bounded retention scans and shared-body checks.
+        schemes.register(ChatSession.class, indexes -> {
+            // One conversation per visitor per binding generation; the value also names the resource.
+            indexes.add(IndexSpecs.<ChatSession, String>single("spec.sessionScopeKey", String.class)
+                    .indexFunc(session -> session.getSpec().getSessionScopeKey())
+                    .unique(true));
+            indexes.add(IndexSpecs.<ChatSession, String>single("spec.visitorKey", String.class)
+                    .indexFunc(session -> session.getSpec().getVisitorKey()));
+            indexes.add(IndexSpecs.<ChatSession, String>single("spec.sessionCode", String.class)
+                    .indexFunc(session -> session.getSpec().getSessionCode())
+                    .unique(true));
+            indexes.add(IndexSpecs.<ChatSession, String>single("spec.state", String.class)
+                    .indexFunc(session -> session.getSpec().getState().name()));
+            indexes.add(IndexSpecs.<ChatSession, java.time.Instant>single("spec.lastMessageAt", java.time.Instant.class)
+                    .indexFunc(session -> session.getSpec().getLastMessageAt()));
+            indexes.add(IndexSpecs.<ChatSession, java.time.Instant>single("spec.expiresAt", java.time.Instant.class)
+                    .indexFunc(session -> session.getSpec().getExpiresAt()));
+            indexes.add(IndexSpecs.<ChatSession, Long>single("spec.generation", Long.class)
+                    .indexFunc(session -> session.getSpec().getGeneration()));
+        });
+        schemes.register(ChatMessage.class, indexes -> {
+            indexes.add(IndexSpecs.<ChatMessage, String>single("spec.sessionName", String.class)
+                    .indexFunc(message -> message.getSpec().getSessionName()));
+            // Guards sequence allocation: two messages can never share a slot in the same session.
+            indexes.add(IndexSpecs.<ChatMessage, String>single("spec.sessionSeqKey", String.class)
+                    .indexFunc(message -> message.getSpec().getSessionSeqKey())
+                    .unique(true));
+            indexes.add(IndexSpecs.<ChatMessage, String>single("spec.state", String.class)
+                    .indexFunc(message -> message.getSpec().getState().name()));
+            indexes.add(IndexSpecs.<ChatMessage, java.time.Instant>single("spec.cleanedAt", java.time.Instant.class)
+                    .indexFunc(message -> message.getSpec().getCleanedAt()));
+        });
         // Plugin lifecycle runs outside WebFlux request threads; finish recovery before accepting work.
         try {
             bindings.start().block(Duration.ofSeconds(15));
@@ -140,6 +173,8 @@ public class ClawBotNotifyPlugin extends BasePlugin {
                     .onErrorResume(SchemeNotFoundException.class, ignored -> Mono.empty())
                     .block(Duration.ofSeconds(15));
         } finally {
+            schemes.unregister(Scheme.buildFromType(ChatMessage.class));
+            schemes.unregister(Scheme.buildFromType(ChatSession.class));
             schemes.unregister(Scheme.buildFromType(InboundCommand.class));
             schemes.unregister(Scheme.buildFromType(CommentLink.class));
             schemes.unregister(Scheme.buildFromType(OutboundTask.class));

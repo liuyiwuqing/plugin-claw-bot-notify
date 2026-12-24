@@ -26,6 +26,15 @@ export default definePlugin({
     {
       parentName: 'Root',
       route: {
+        path: '/clawbot/customer-service',
+        name: 'ClawBotCustomerService',
+        component: () => import('./views/CustomerServiceView.vue'),
+        meta: { title: 'ClawBot 在线客服', permissions: ['*'], searchable: true, hideFooter: true },
+      },
+    },
+    {
+      parentName: 'Root',
+      route: {
         path: '/clawbot/commands',
         redirect: (to) => ({ path: '/clawbot/records', query: to.query }),
       },

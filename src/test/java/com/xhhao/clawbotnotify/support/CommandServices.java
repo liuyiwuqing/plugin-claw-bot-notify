@@ -30,6 +30,8 @@ public final class CommandServices {
     public static InboundCommandService reads(ExtensionFixture fixture, CredentialStore store) {
         var executor = mock(CommentReplyExecutor.class);
         when(executor.process(any(), any())).thenAnswer(call -> Mono.just(call.getArgument(1)));
+        var csExecutor = mock(com.xhhao.clawbotnotify.cs.CsReplyExecutor.class);
+        when(csExecutor.process(any(), any())).thenAnswer(call -> Mono.just(call.getArgument(1)));
         return new InboundCommandService(
                 fixture.client,
                 new InstanceIdentity(fixture.client),
@@ -42,6 +44,7 @@ public final class CommandServices {
                 mock(com.xhhao.clawbotnotify.assistant.AiCommandService.class),
                 mock(com.xhhao.clawbotnotify.assistant.draft.AssistantConfirmationExecutor.class),
                 mock(com.xhhao.clawbotnotify.assistant.review.AssistantPreviewReader.class),
-                com.xhhao.clawbotnotify.support.CommandServices.noMedia());
+                com.xhhao.clawbotnotify.support.CommandServices.noMedia(),
+                csExecutor);
     }
 }

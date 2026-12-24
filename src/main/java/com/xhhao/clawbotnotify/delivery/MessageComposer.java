@@ -30,19 +30,25 @@ public class MessageComposer {
     private final CommentTargetReader targets;
     private final CommentAuthors authors;
     private final CredentialStore secrets;
+    private final com.xhhao.clawbotnotify.cs.CsSessionService sessions;
+    private final com.xhhao.clawbotnotify.cs.CsMessageService messages;
 
     public MessageComposer(
             ReactiveExtensionClient resources,
             CommentLinkRepository links,
             HaloCommentReader comments,
             CommentAuthors authors,
-            CredentialStore secrets) {
+            CredentialStore secrets,
+            com.xhhao.clawbotnotify.cs.CsSessionService sessions,
+            com.xhhao.clawbotnotify.cs.CsMessageService messages) {
         this.resources = resources;
         this.links = links;
         this.comments = comments;
         this.targets = new CommentTargetReader(comments);
         this.authors = authors;
         this.secrets = secrets;
+        this.sessions = sessions;
+        this.messages = messages;
     }
 
     public Mono<String> compose(WechatBinding binding, OutboundTask task, Map<String, String> credentials) {
@@ -50,6 +56,7 @@ public class MessageComposer {
         String kind = task.getSpec().getKind();
         if (kind == null || kind.equals("TEST")) return Mono.just(OutboundDeliveryWorker.TEST_TEXT);
         if (kind.equals("AI_PROGRESS")) return Mono.just(com.xhhao.clawbotnotify.assistant.AssistantProgress.TEXT);
+        if (kind.equals(com.xhhao.clawbotnotify.cs.CsForwardNotifier.KIND)) return sessionNotice(binding, task);
         if (kind.equals("COMMENT") || kind.equals("REPLY"))
             return links.forTarget(
                             binding.getSpec().getGeneration(),
@@ -78,6 +85,8 @@ public class MessageComposer {
                     case UNSUPPORTED -> Mono.just("请引用评论通知或评论详情，再直接输入回复正文。可先发送“待处理”，按编号查看后再引用详情。");
                     case QUOTE_UNRESOLVED -> Mono.just("无法准确定位这条引用对应的评论，未发布任何回复。请发“待处理”，按编号查看后引用新的评论详情；引用列表无法选择某一条评论。");
                     case REPLY, APPROVE_REPLY -> Mono.just(writeResult(command));
+                    case CS_REPLY -> Mono.just(csReplyResult(command));
+                    case CS_VIEW -> transcript(binding, command);
                     case IGNORE, MARK_HANDLED -> Mono.just(actionResult(command));
                     case START, PENDING ->
                         pending(binding, token, command.getSpec().getPage())
@@ -102,6 +111,38 @@ public class MessageComposer {
                                 })
                                 .defaultIfEmpty("当前绑定没有这个评论编号，请从待处理列表选择。");
                 });
+    }
+
+    /**
+     * One notice per visitor message. The code in the header is what the agent will quote, so every notice must map to
+     * exactly one conversation.
+     */
+    private Mono<String> sessionNotice(WechatBinding binding, OutboundTask task) {
+        var spec = task.getSpec();
+        if (spec.getSessionName() == null || spec.getCsMessageName() == null) return Mono.empty();
+        return resources
+                .fetch(com.xhhao.clawbotnotify.model.ChatSession.class, spec.getSessionName())
+                .filter(session ->
+                        session.getSpec().getGeneration() == binding.getSpec().getGeneration())
+                .flatMap(session -> resources
+                        .fetch(com.xhhao.clawbotnotify.model.ChatMessage.class, spec.getCsMessageName())
+                        .flatMap(message -> secrets.read(message.getSpec().getBodyRef())
+                                .map(values -> values.getOrDefault("body", ""))
+                                .defaultIfEmpty("")
+                                .map(text -> visitorNotice(session, text))));
+    }
+
+    private static String visitorNotice(com.xhhao.clawbotnotify.model.ChatSession session, String text) {
+        var spec = session.getSpec();
+        String who =
+                switch (spec.getVisitorType()) {
+                    case USER -> "已登录 · " + plain(spec.getUsername(), 60);
+                    case ANONYMOUS -> spec.isHasEmail() ? "访客 · 有邮箱" : "访客";
+                };
+        return "**新客服消息 " + spec.getSessionCode() + "** · " + who
+                + (spec.getEntryUrl() == null ? "" : "\n页面：" + plain(spec.getEntryUrl(), 200))
+                + "\n\n「" + plain(text, 800) + "」"
+                + "\n\n引用本消息直接回复；发「查看 " + spec.getSessionCode() + "」看完整对话。";
     }
 
     private Mono<String> detail(WechatBinding binding, String token, CommentLink link, boolean full) {
@@ -198,6 +239,68 @@ public class MessageComposer {
                                 + (items.isEmpty() ? "本页暂无待处理评论。" : String.join("\n\n", items))
                                 + (page.hasNext() ? "\n下一页：待处理 " + (pageNumber + 1) : "")
                                 + "\n可发送“查看 C-编号”，再引用详情回复、忽略或标记已处理。"));
+    }
+
+    private static String csReplyResult(InboundCommand command) {
+        var spec = command.getSpec();
+        String code = spec.getShortCode() == null ? "该会话" : spec.getShortCode();
+        if (spec.getWriteState() == null) return "回复尚未处理。";
+        return switch (spec.getWriteState()) {
+            case SUCCEEDED -> "**已回复访客**（" + code + "）\n访客刷新页面即可看到这条回复。";
+            case REJECTED ->
+                switch (spec.getErrorCode() == null ? "" : spec.getErrorCode()) {
+                    case "CS_REPLY_INVALID" -> "回复正文为空或超出字数上限，未发送。";
+                    case "COMMAND_EXPIRED" -> "这条回复已过期，未发送。请重新引用消息后回复。";
+                    case "CS_SESSION_MISSING" -> "对应会话已不存在，未发送。";
+                    case "BINDING_CHANGED" -> "微信绑定已变更，未发送。";
+                    default -> "回复未发送，请检查后重试。";
+                };
+            case UNKNOWN, EXECUTING, PARTIAL -> "**回复结果需要核查**\n请求可能已写入，但未确认。请核查访客会话后再决定是否重发。";
+            case AWAITING_APPROVAL, READY -> "回复正在等待处理。";
+        };
+    }
+
+    /** Recent context for "查看 K-XXXXXX", capped so one message cannot become a wall of text. */
+    private Mono<String> transcript(WechatBinding binding, InboundCommand command) {
+        String code = command.getSpec().getShortCode();
+        if (code == null) return Mono.just("请引用客服通知后发送「查看」，或发送「查看 K-编号」。");
+        return sessions.byCode(code)
+                .filter(session ->
+                        session.getSpec().getGeneration() == binding.getSpec().getGeneration())
+                .flatMap(session -> messages.after(session.getMetadata().getName(), 0, 100)
+                        .flatMap(rows -> {
+                            var recent = rows.size() <= 12 ? rows : rows.subList(rows.size() - 12, rows.size());
+                            return Flux.fromIterable(recent)
+                                    .concatMap(message -> messages.bodyOf(message)
+                                            .map(text -> roleLabel(message.getSpec()
+                                                            .getRole()
+                                                            .name())
+                                                    + plain(text, 300)))
+                                    .collectList()
+                                    .map(lines -> sessionHeader(session, rows.size(), lines));
+                        }))
+                .defaultIfEmpty("没有找到会话 " + code + "。请核对通知里的编号。");
+    }
+
+    private static String roleLabel(String role) {
+        return switch (role) {
+            case "VISITOR" -> "访客：";
+            case "AGENT" -> "客服：";
+            default -> "系统：";
+        };
+    }
+
+    private String sessionHeader(
+            com.xhhao.clawbotnotify.model.ChatSession session, int total, java.util.List<String> lines) {
+        var spec = session.getSpec();
+        String who = spec.getVisitorType() == com.xhhao.clawbotnotify.model.ChatSession.VisitorType.USER
+                ? "已登录 · " + plain(spec.getUsername(), 60)
+                : (spec.isHasEmail() ? "访客 · 有邮箱" : "访客");
+        return "**对话 " + spec.getSessionCode() + "** · " + who
+                + (spec.getEntryUrl() == null ? "" : "\n页面：" + plain(spec.getEntryUrl(), 200))
+                + "\n\n"
+                + String.join("\n\n", lines)
+                + "\n\n（共 " + total + " 条，显示最近 " + lines.size() + " 条）引用本消息可直接回复。";
     }
 
     private static String actionResult(InboundCommand command) {

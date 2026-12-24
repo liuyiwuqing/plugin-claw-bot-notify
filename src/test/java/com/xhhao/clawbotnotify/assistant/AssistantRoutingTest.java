@@ -98,7 +98,8 @@ class AssistantRoutingTest {
                 f.confirmations,
                 new com.xhhao.clawbotnotify.assistant.review.AssistantPreviewReader(
                         f.resources.client, f.secrets, f.drafts, f.authority),
-                com.xhhao.clawbotnotify.support.CommandServices.noMedia());
+                com.xhhao.clawbotnotify.support.CommandServices.noMedia(),
+                mock(com.xhhao.clawbotnotify.cs.CsReplyExecutor.class));
     }
 
     java.util.List<InboundCommand> commands(AssistantFixture f) {
@@ -131,7 +132,14 @@ class AssistantRoutingTest {
         assertThat(tasks.getTotal()).isEqualTo(1);
         var links = new CommentLinkRepository(f.resources.client);
         var reader = mock(HaloCommentReader.class);
-        var composer = new MessageComposer(f.resources.client, links, reader, mock(CommentAuthors.class), f.secrets);
+        var composer = new MessageComposer(
+                f.resources.client,
+                links,
+                reader,
+                mock(CommentAuthors.class),
+                f.secrets,
+                mock(com.xhhao.clawbotnotify.cs.CsSessionService.class),
+                mock(com.xhhao.clawbotnotify.cs.CsMessageService.class));
         assertThat(composer.compose(f.binding, tasks.getItems().getFirst(), Map.of())
                         .block())
                 .isEqualTo("私密的AI答复");
@@ -185,7 +193,7 @@ class AssistantRoutingTest {
         var f = new AssistantFixture();
         var quotes = mock(QuotedCommentResolver.class);
         when(quotes.resolve(any(), any()))
-                .thenReturn(Mono.just(new QuotedCommentResolver.Target("root", "child", null, "quote")));
+                .thenReturn(Mono.just(new QuotedCommentResolver.Target("root", "child", null, "quote", null, null)));
         var router = router(f, quotes);
         router.capture(f.binding, message("help", "帮助")).block();
         var quote = message("comment", "这是评论回复");
@@ -263,7 +271,7 @@ class AssistantRoutingTest {
         var f = new AssistantFixture();
         var quotes = mock(QuotedCommentResolver.class);
         when(quotes.resolve(any(), any()))
-                .thenReturn(Mono.just(new QuotedCommentResolver.Target("root", "child", null, "quoted")));
+                .thenReturn(Mono.just(new QuotedCommentResolver.Target("root", "child", null, "quoted", null, null)));
         // Capture routing without an external provider or website.
         var assistant = mock(AiCommandService.class);
         when(assistant.process(any(), any())).thenAnswer(call -> Mono.just(call.getArgument(1)));
@@ -280,7 +288,8 @@ class AssistantRoutingTest {
                 f.confirmations,
                 new com.xhhao.clawbotnotify.assistant.review.AssistantPreviewReader(
                         f.resources.client, f.secrets, f.drafts, f.authority),
-                com.xhhao.clawbotnotify.support.CommandServices.noMedia());
+                com.xhhao.clawbotnotify.support.CommandServices.noMedia(),
+                mock(com.xhhao.clawbotnotify.cs.CsReplyExecutor.class));
         var inbound = message("quoted-ai", "AI 帮我礼貌回复");
         ((ObjectNode) inbound.path("item_list").get(0)).putObject("ref_msg").put("svr_id", "quoted");
         router.capture(f.binding, inbound).block();
@@ -299,7 +308,7 @@ class AssistantRoutingTest {
         var f = new AssistantFixture();
         var quotes = mock(QuotedCommentResolver.class);
         when(quotes.resolve(any(), any()))
-                .thenReturn(Mono.just(new QuotedCommentResolver.Target("root", null, null, "quoted")));
+                .thenReturn(Mono.just(new QuotedCommentResolver.Target("root", null, null, "quoted", null, null)));
         var router = router(f, quotes);
         var inbound = message("wrong-quote", confirmation);
         ((ObjectNode) inbound.path("item_list").get(0)).putObject("ref_msg").put("svr_id", "quoted");
@@ -318,7 +327,8 @@ class AssistantRoutingTest {
                 .block();
         var quotes = mock(QuotedCommentResolver.class);
         when(quotes.resolve(any(), any()))
-                .thenReturn(Mono.just(new QuotedCommentResolver.Target(null, null, "article-preview", "quoted")));
+                .thenReturn(Mono.just(
+                        new QuotedCommentResolver.Target(null, null, "article-preview", "quoted", null, null)));
         var inbound = message("read-part", body);
         ((ObjectNode) inbound.path("item_list").get(0)).putObject("ref_msg").put("svr_id", "quoted");
         router(f, quotes).capture(f.binding, inbound).block();

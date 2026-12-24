@@ -17,9 +17,11 @@ import reactor.core.publisher.Mono;
 class ClawBotEndpointTest {
     private final BindingService bindings = mock(BindingService.class);
     private final TestDeliveryService deliveries = mock(TestDeliveryService.class);
+    private final com.xhhao.clawbotnotify.cs.CsConsoleService sessions =
+            mock(com.xhhao.clawbotnotify.cs.CsConsoleService.class);
 
     private WebTestClient client(String authority) {
-        var handler = RouterFunctions.toWebHandler(new ClawBotEndpoint(bindings, deliveries).endpoint());
+        var handler = RouterFunctions.toWebHandler(new ClawBotEndpoint(bindings, deliveries, sessions).endpoint());
         return WebTestClient.bindToWebHandler(handler)
                 .webFilter((exchange, chain) -> {
                     if (authority == null) return chain.filter(exchange);

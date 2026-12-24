@@ -73,7 +73,14 @@ class CommentDeliveryTest {
             fixture.client, new CredentialCipher(Base64.getEncoder().encodeToString(new byte[32])));
     private final com.xhhao.clawbotnotify.comment.CommentAuthors authors =
             mock(com.xhhao.clawbotnotify.comment.CommentAuthors.class);
-    private final MessageComposer composer = new MessageComposer(fixture.client, links, reader, authors, credentials);
+    private final MessageComposer composer = new MessageComposer(
+            fixture.client,
+            links,
+            reader,
+            authors,
+            credentials,
+            mock(com.xhhao.clawbotnotify.cs.CsSessionService.class),
+            mock(com.xhhao.clawbotnotify.cs.CsMessageService.class));
     private final OutboundDeliveryWorker worker = new OutboundDeliveryWorker(
             new BindingRepository(fixture.client), fixture.client, credentials, channel, composer);
     private final OutboundQueue queue = new OutboundQueue(fixture.client);

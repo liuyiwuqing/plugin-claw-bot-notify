@@ -36,6 +36,7 @@ public class InboundCommandService {
     private final AssistantConfirmationExecutor confirmations;
     private final AssistantPreviewReader previews;
     private final WechatMediaInbox media;
+    private final com.xhhao.clawbotnotify.cs.CsReplyExecutor csReplies;
 
     public InboundCommandService(
             ReactiveExtensionClient resources,
@@ -49,7 +50,8 @@ public class InboundCommandService {
             AiCommandService assistant,
             AssistantConfirmationExecutor confirmations,
             AssistantPreviewReader previews,
-            WechatMediaInbox media) {
+            WechatMediaInbox media,
+            com.xhhao.clawbotnotify.cs.CsReplyExecutor csReplies) {
         this.resources = resources;
         this.instance = instance;
         this.queue = queue;
@@ -62,6 +64,7 @@ public class InboundCommandService {
         this.confirmations = confirmations;
         this.previews = previews;
         this.media = media;
+        this.csReplies = csReplies;
     }
 
     public Mono<Void> capture(WechatBinding binding, JsonNode message) {
@@ -86,11 +89,11 @@ public class InboundCommandService {
         } else if (QuotedCommentResolver.hasQuote(message)) {
             selection = quotes.resolve(binding, message)
                     .flatMap(target -> quoted(body, target))
-                    .defaultIfEmpty(new Selection(Type.QUOTE_UNRESOLVED, 1, null, null, null, null, null, null, null));
+                    .defaultIfEmpty(select(Type.QUOTE_UNRESOLVED, 1, null, null, null, null, null, null, null));
         } else
             selection = Mono.justOrEmpty(ReadCommandParser.parse(body))
-                    .map(parsed -> new Selection(
-                            parsed.type(), parsed.page(), parsed.code(), null, null, null, null, null, null))
+                    .map(parsed ->
+                            select(parsed.type(), parsed.page(), parsed.code(), null, null, null, null, null, null))
                     .switchIfEmpty(Mono.defer(() -> settings.get()
                             .filter(AssistantSettings.Config::isEnabled)
                             .map(config -> ai(Type.AI, body))
@@ -136,6 +139,8 @@ public class InboundCommandService {
             case AI, AI_RESET -> assistant.process(binding, command);
             case AI_CONFIRM, AI_APPROVE, AI_CANCEL -> confirmations.process(binding, command);
             case IGNORE, MARK_HANDLED -> actions.process(binding, command);
+            case CS_REPLY -> csReplies.process(binding, command);
+            case CS_VIEW -> Mono.just(command);
             default -> replies.process(binding, command);
         };
     }
@@ -152,6 +157,7 @@ public class InboundCommandService {
         spec.setShortCode(selected.code());
         spec.setCommentName(selected.commentName());
         spec.setTargetReplyName(selected.targetReplyName());
+        spec.setSessionName(selected.sessionName());
         spec.setApprovalOf(selected.approvalOf());
         spec.setQuotedMessageId(selected.messageId());
         spec.setReceivedAt(Instant.ofEpochMilli(message.path("create_time_ms").asLong()));
@@ -185,6 +191,19 @@ public class InboundCommandService {
         }
         if (selected.type() == Type.IGNORE || selected.type() == Type.MARK_HANDLED)
             spec.setWriteState(WriteState.READY);
+        if (selected.type() == Type.CS_REPLY) {
+            spec.setWriteState(WriteState.READY);
+            if (selected.body() == null || selected.body().isBlank()) {
+                spec.setWriteState(WriteState.REJECTED);
+                spec.setErrorCode("CS_REPLY_INVALID");
+            } else {
+                String ref = "clawbot-body-" + name.substring(3);
+                spec.setBodyRef(ref);
+                encrypted = credentials
+                        .create(ref, Map.of("body", selected.body()))
+                        .onErrorResume(error -> credentials.read(ref).then());
+            }
+        }
         if (selected.type() == Type.REPLY || selected.type() == Type.APPROVE_REPLY) {
             spec.setWriteState(WriteState.READY);
             if (selected.bodyRef() != null) spec.setBodyRef(selected.bodyRef());
@@ -208,7 +227,7 @@ public class InboundCommandService {
     }
 
     private static Selection ai(Type type, String body) {
-        return new Selection(type, 1, null, null, null, body, null, null, null);
+        return select(type, 1, null, null, null, body, null, null, null);
     }
 
     private static boolean isConfirmation(Type type) {
@@ -216,6 +235,7 @@ public class InboundCommandService {
     }
 
     private Mono<Selection> quoted(String body, QuotedCommentResolver.Target target) {
+        if (target.sessionName() != null) return Mono.just(quotedSession(body, target));
         Mono<Selection> preview = target.commandName() == null
                 ? Mono.empty()
                 : resources
@@ -231,7 +251,7 @@ public class InboundCommandService {
                         .map(values -> {
                             String action = body.strip();
                             if (values.containsKey("media") && !values.containsKey("proposal"))
-                                return new Selection(
+                                return select(
                                         Type.AI,
                                         1,
                                         null,
@@ -269,7 +289,7 @@ public class InboundCommandService {
                                                                     ? Type.AI
                                                                     : Type.INVALID;
                                     };
-                            return new Selection(
+                            return select(
                                     type,
                                     page,
                                     null,
@@ -283,7 +303,7 @@ public class InboundCommandService {
         return preview.switchIfEmpty(Mono.defer(() -> {
             String action = body.strip();
             if ((action.startsWith("AI ") || action.startsWith("AI\n")) && target.commentName() != null)
-                return Mono.just(new Selection(
+                return Mono.just(select(
                         Type.AI,
                         1,
                         null,
@@ -300,19 +320,38 @@ public class InboundCommandService {
                     || action.startsWith("查看差异")
                     || action.startsWith("修改 ")
                     || action.startsWith("修改\n"))
-                return Mono.just(
-                        new Selection(Type.INVALID, 1, null, null, null, null, null, null, target.messageId()));
+                return Mono.just(select(Type.INVALID, 1, null, null, null, null, null, null, target.messageId()));
             if (target.commentName() == null)
-                return Mono.just(
-                        new Selection(Type.INVALID, 1, null, null, null, null, null, null, target.messageId()));
+                return Mono.just(select(Type.INVALID, 1, null, null, null, null, null, null, target.messageId()));
             return quotedComment(body, target);
         }));
+    }
+
+    /**
+     * A quoted customer-service notice answers that conversation. Only an explicit "查看" reads it; every other body is
+     * the reply itself, so a visitor is never answered by accident.
+     */
+    private static Selection quotedSession(String body, QuotedCommentResolver.Target target) {
+        String command = body.strip();
+        boolean view = command.equals("查看") || command.equals("详情");
+        return new Selection(
+                view ? Type.CS_VIEW : Type.CS_REPLY,
+                1,
+                target.sessionCode(),
+                null,
+                null,
+                view ? null : body,
+                null,
+                null,
+                target.messageId(),
+                target.sessionName(),
+                target.sessionCode());
     }
 
     private Mono<Selection> quotedComment(String body, QuotedCommentResolver.Target target) {
         String command = body.strip();
         if (command.equals("忽略") || command.equals("标记已处理"))
-            return Mono.just(new Selection(
+            return Mono.just(select(
                     command.equals("忽略") ? Type.IGNORE : Type.MARK_HANDLED,
                     1,
                     null,
@@ -323,7 +362,7 @@ public class InboundCommandService {
                     null,
                     target.messageId()));
         if (command.equals("查看") || command.equals("详情"))
-            return Mono.just(new Selection(
+            return Mono.just(select(
                     Type.VIEW,
                     1,
                     null,
@@ -343,7 +382,7 @@ public class InboundCommandService {
                                 && java.util.Objects.equals(
                                         target.targetReplyName(),
                                         draft.getSpec().getTargetReplyName()))
-                        .map(draft -> new Selection(
+                        .map(draft -> select(
                                 Type.APPROVE_REPLY,
                                 1,
                                 null,
@@ -353,7 +392,7 @@ public class InboundCommandService {
                                 replacement.isEmpty() ? draft.getSpec().getBodyRef() : null,
                                 target.commandName(),
                                 target.messageId()))
-                        .defaultIfEmpty(new Selection(
+                        .defaultIfEmpty(select(
                                 Type.APPROVE_REPLY,
                                 1,
                                 null,
@@ -363,7 +402,7 @@ public class InboundCommandService {
                                 null,
                                 null,
                                 target.messageId()));
-            return Mono.just(new Selection(
+            return Mono.just(select(
                     Type.APPROVE_REPLY,
                     1,
                     null,
@@ -374,7 +413,7 @@ public class InboundCommandService {
                     null,
                     target.messageId()));
         }
-        return Mono.just(new Selection(
+        return Mono.just(select(
                 Type.REPLY,
                 1,
                 null,
@@ -395,5 +434,22 @@ public class InboundCommandService {
             String body,
             String bodyRef,
             String approvalOf,
-            String messageId) {}
+            String messageId,
+            String sessionName,
+            String sessionCode) {}
+
+    /** Existing call sites predate the customer-service fields. */
+    private static Selection select(
+            Type type,
+            int page,
+            String code,
+            String commentName,
+            String targetReplyName,
+            String body,
+            String bodyRef,
+            String approvalOf,
+            String messageId) {
+        return new Selection(
+                type, page, code, commentName, targetReplyName, body, bodyRef, approvalOf, messageId, null, null);
+    }
 }

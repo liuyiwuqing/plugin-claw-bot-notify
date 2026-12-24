@@ -80,7 +80,8 @@ class QuotedReplyFlowTest {
                 mock(com.xhhao.clawbotnotify.assistant.AiCommandService.class),
                 mock(com.xhhao.clawbotnotify.assistant.draft.AssistantConfirmationExecutor.class),
                 mock(com.xhhao.clawbotnotify.assistant.review.AssistantPreviewReader.class),
-                com.xhhao.clawbotnotify.support.CommandServices.noMedia());
+                com.xhhao.clawbotnotify.support.CommandServices.noMedia(),
+                mock(com.xhhao.clawbotnotify.cs.CsReplyExecutor.class));
     }
 
     List<InboundCommand> commands() {

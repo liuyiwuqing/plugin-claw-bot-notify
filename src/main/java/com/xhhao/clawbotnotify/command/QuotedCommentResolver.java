@@ -24,7 +24,17 @@ public class QuotedCommentResolver {
         this.resources = resources;
     }
 
-    public record Target(String commentName, String targetReplyName, String commandName, String messageId) {}
+    /**
+     * What a quoted notice points at: a comment thread, an AI receipt, or a customer-service conversation. Exactly one
+     * of them is set.
+     */
+    public record Target(
+            String commentName,
+            String targetReplyName,
+            String commandName,
+            String messageId,
+            String sessionName,
+            String sessionCode) {}
 
     public Mono<Target> resolve(WechatBinding binding, JsonNode message) {
         Set<String> ids = new HashSet<>();
@@ -65,10 +75,26 @@ public class QuotedCommentResolver {
                     if (page.hasNext() || page.getItems().isEmpty()) return Mono.empty();
                     var targets = page.getItems().stream()
                             .map(t -> new Target(
-                                    t.getSpec().getCommentName(), t.getSpec().getTargetReplyName(), null, null))
+                                    t.getSpec().getCommentName(),
+                                    t.getSpec().getTargetReplyName(),
+                                    null,
+                                    null,
+                                    t.getSpec().getSessionName(),
+                                    t.getSpec().getSessionCode()))
                             .distinct()
                             .toList();
                     if (targets.size() != 1) return Mono.empty();
+                    // A customer-service notice answers exactly one conversation; never guess.
+                    if (targets.getFirst().sessionName() != null) {
+                        if (page.getItems().size() != 1) return Mono.empty();
+                        return Mono.just(new Target(
+                                null,
+                                null,
+                                null,
+                                id,
+                                targets.getFirst().sessionName(),
+                                targets.getFirst().sessionCode()));
+                    }
                     if (targets.getFirst().commentName() == null
                             && (page.getItems().size() != 1
                                     || page.getItems().getFirst().getSpec().getCommandName() == null))
@@ -78,7 +104,12 @@ public class QuotedCommentResolver {
                     String command =
                             page.getItems().size() == 1 ? task.getSpec().getCommandName() : null;
                     var target = new Target(
-                            targets.getFirst().commentName(), targets.getFirst().targetReplyName(), command, id);
+                            targets.getFirst().commentName(),
+                            targets.getFirst().targetReplyName(),
+                            command,
+                            id,
+                            null,
+                            null);
                     if (target.commentName() == null)
                         return resources
                                 .fetch(InboundCommand.class, command)
@@ -87,7 +118,7 @@ public class QuotedCommentResolver {
                                         || source.getSpec().getType() == InboundCommand.Type.AI_MEDIA)
                                 .map(source -> source.getSpec().getType() == InboundCommand.Type.AI_PREVIEW
                                         ? new Target(
-                                                null, null, source.getSpec().getPreviewOf(), id)
+                                                null, null, source.getSpec().getPreviewOf(), id, null, null)
                                         : target);
                     return Mono.just(target);
                 });

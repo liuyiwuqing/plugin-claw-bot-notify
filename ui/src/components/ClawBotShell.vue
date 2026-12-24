@@ -3,7 +3,11 @@ import { RouterLink } from 'vue-router'
 import logoUrl from '@/assets/logo.svg?url'
 import '@/styles/workspace.css'
 
-defineProps<{ section: 'connection' | 'records' | 'setup'; title: string; description: string }>()
+defineProps<{
+  section: 'connection' | 'records' | 'customer-service' | 'setup'
+  title: string
+  description: string
+}>()
 </script>
 
 <template>
@@ -25,6 +29,12 @@ defineProps<{ section: 'connection' | 'records' | 'setup'; title: string; descri
           :class="{ active: section === 'records' }"
           :aria-current="section === 'records' ? 'page' : undefined"
           >记录</RouterLink
+        >
+        <RouterLink
+          to="/clawbot/customer-service"
+          :class="{ active: section === 'customer-service' }"
+          :aria-current="section === 'customer-service' ? 'page' : undefined"
+          >在线客服</RouterLink
         >
         <RouterLink
           to="/clawbot/setup"

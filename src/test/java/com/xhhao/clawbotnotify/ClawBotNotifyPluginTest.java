@@ -55,7 +55,7 @@ class ClawBotNotifyPluginTest {
         verify(summaryScheduler).stop();
         verify(cliRuntime).start();
         verify(cliRuntime).stop();
-        verify(schemes, times(4)).unregister(any());
+        verify(schemes, times(6)).unregister(any());
     }
 
     @Test
@@ -65,6 +65,6 @@ class ClawBotNotifyPluginTest {
                         Scheme.buildFromType(OutboundTask.class).groupVersionKind()));
         assertThatCode(plugin::stop).doesNotThrowAnyException();
         verify(bindings).stop();
-        verify(schemes, times(4)).unregister(any());
+        verify(schemes, times(6)).unregister(any());
     }
 }

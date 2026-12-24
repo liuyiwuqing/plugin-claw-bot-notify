@@ -121,6 +121,15 @@ public final class ExtensionFixture {
         return copy(saved);
     }
 
+    /** Snapshot of every stored row of one type, for assertions in tests. */
+    @SuppressWarnings("unchecked")
+    public synchronized <T extends Extension> java.util.List<T> list(Class<T> type) {
+        return rows.values().stream()
+                .filter(type::isInstance)
+                .map(row -> copy((T) row))
+                .toList();
+    }
+
     public synchronized <T extends Extension> T get(Class<T> type, String name) {
         var ext = rows.get(key(type, name));
         return ext == null ? null : type.cast(copy(ext));

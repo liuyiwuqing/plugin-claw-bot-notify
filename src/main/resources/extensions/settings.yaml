@@ -99,3 +99,166 @@ spec:
           max: 365
           validation: required|number|between:1,365
           help: 每10分钟清理已过期的确定结果记录和加密正文，从历史列表移除；后台保留精简标记防重复。结果未知、待处理和共享审核正文保留供核查。
+    - group: customerService
+      label: 在线客服
+      formSchema:
+        - $formkit: checkbox
+          name: enabled
+          label: 启用前台在线客服
+          value: false
+          help: 开启后在博客前台注入客服入口。关闭时不注入任何脚本，前台接口返回未开启，已有会话与记录保留。需先完成微信绑定，否则访客消息无法送达。
+        - $formkit: userSelect
+          name: agentUser
+          label: 客服管理员
+          value: ""
+          clearable: true
+          help: 客服身份归属：前台对话中显示为“客服”，控制台记录该会话由谁负责，邮件通知以此为署名。仅用于归属与展示，不授予额外权限——微信回复仍只由当前微信绑定的主人发出；留空时回退为该主人。
+        - $formkit: text
+          name: agentDisplayName
+          label: 前台显示的客服名称
+          value: 客服
+          validation: length:0,40
+          help: 留空则使用客服管理员的显示名。仅影响前台展示，不改变权限。
+        - $formkit: checkbox
+          name: allowGuest
+          label: 允许未登录访客咨询
+          value: true
+          help: 关闭后仅已登录用户可发起会话，前台对访客显示登录提示。
+        - $formkit: checkbox
+          name: allowGuestEmail
+          label: 允许访客留邮箱
+          value: true
+          help: 访客可选填邮箱；未填写时不产生任何邮件，管理员回复只在站内会话中可见。关闭后前台不显示邮箱输入，已保存的邮箱不再使用。
+        - $formkit: checkbox
+          name: notifyVisitorByEmail
+          label: 管理员回复时邮件通知访客
+          value: true
+          help: 仅在访客留了邮箱、且站点已配置邮件通知器时生效。邮件只说明“客服已回复”并给出站点地址，不包含会话直达链接，避免令牌进入邮件与日志。
+        - $formkit: number
+          name: emailCooldownMinutes
+          label: 邮件通知冷却（分钟）
+          value: 5
+          min: 0
+          max: 1440
+          validation: required|number|between:0,1440
+          help: 同一会话在该时间内只发一封通知邮件，避免客服连续回复时反复发信。设为 0 表示每条回复都通知。
+        - $formkit: textarea
+          name: welcomeMessage
+          label: 会话欢迎语
+          value: 你好，有什么可以帮你？留言后客服会尽快回复。
+          rows: 3
+          validation: length:0,500
+          help: 显示在空会话顶部。留空则不显示欢迎语。
+        - $formkit: select
+          name: entryPosition
+          label: 入口位置
+          value: right
+          options:
+            - label: 右下角
+              value: right
+            - label: 左下角
+              value: left
+          help: 前台悬浮按钮的位置。与主题自带的返回顶部等按钮重叠时可换到另一侧。
+        - $formkit: text
+          name: entryLabel
+          label: 入口按钮文字
+          value: 在线客服
+          validation: length:1,20
+          help: 悬浮按钮与面板标题使用的文字。
+        - $formkit: color
+          name: accentColor
+          label: 主题色
+          value: "#07C160"
+          help: 客服组件的按钮与强调色，保存为十六进制颜色值。留空使用主题默认样式。
+        - $formkit: select
+          name: notifyMode
+          label: 微信通知时机
+          value: EVERY_MESSAGE
+          options:
+            - label: 每条消息都通知
+              value: EVERY_MESSAGE
+            - label: 按会话聚合通知
+              value: AGGREGATE
+          help: 每条通知都可在微信中引用回复，且只会回到该会话。聚合模式在同一会话连续发言时合并为一条通知，降低打扰，但预览只显示最后一条。
+        - $formkit: number
+          name: aggregateSeconds
+          label: 聚合窗口（秒）
+          value: 30
+          min: 10
+          max: 300
+          validation: required|number|between:10,300
+          help: 仅在“按会话聚合通知”时生效。窗口内同一会话的新消息合并进同一条通知。
+        - $formkit: number
+          name: maxMessageChars
+          label: 单条消息字数上限
+          value: 2000
+          min: 100
+          max: 2000
+          validation: required|number|between:100,2000
+          help: 按 Unicode 字符统计，超出后前台阻止发送并提示。客服回复使用同一上限。
+        - $formkit: number
+          name: rateLimitPerMinute
+          label: 每位访客每分钟最多发送
+          value: 10
+          min: 1
+          max: 60
+          validation: required|number|between:1,60
+          help: 按访客会话令牌计数，不按 IP（转发头可伪造）。超出后前台提示稍后再试，多副本部署时各实例独立计数。
+        - $formkit: number
+          name: idleCloseDays
+          label: 闲置自动关闭（天）
+          value: 7
+          min: 1
+          max: 90
+          validation: required|number|between:1,90
+          help: 超过该天数无新消息的会话自动关闭。同一浏览器再次咨询会重新开启原会话并保留历史；清除 Cookie 或更换浏览器才会建立新会话。关闭后记录仍可在控制台核查。
+        - $formkit: number
+          name: retentionDays
+          label: 对话正文保留天数
+          value: 90
+          min: 1
+          max: 365
+          validation: required|number|between:1,365
+          help: 到期清理加密正文并从会话中移除，保留会话骨架与消息数用于审计。仅保留会话骨架时，前台不再显示历史内容。
+        - $formkit: text
+          name: workingHours
+          label: 服务时间
+          value: ""
+          validation: length:0,13
+          help: 形如 09:00-21:00，使用站点时区。留空表示 7×24 均可咨询。非服务时间仍可留言，通知照常发送，前台提示预计回复时间。
+        - $formkit: textarea
+          name: offlineMessage
+          label: 非服务时间提示
+          value: 当前不在服务时间，留言后我们会在工作时间回复你。
+          rows: 2
+          validation: length:0,200
+          help: 仅在设置了服务时间且当前不在服务时间内显示。
+        - $formkit: checkbox
+          name: collectEntryUrl
+          label: 通知中附带访客来源页面
+          value: true
+          help: 只记录页面路径并去掉查询参数，便于客服判断上下文。关闭后微信通知不含来源信息。
+        - $formkit: checkbox
+          name: compatibleTheme
+          label: 兼容模式
+          value: false
+          help: 主题未正常输出页脚、导致客服入口不显示时开启，改为在页头注入。正常主题不要开启，否则可能重复注入。
+        - $formkit: checkbox
+          name: aiAutoReplyEnabled
+          label: AI 自动回复
+          value: false
+          help: 开启后访客发消息时由 AI 先行回复一版，控制台或微信的人工回复仍照常发送，且永远优先。需要本插件的依赖 ai-foundation 已配置可用的语言模型；AI 不可用时自动静默跳过，不影响访客发消息。
+        - $formkit: aiModelSelector
+          name: aiAutoReplyModel
+          label: AI 模型
+          modelType: language
+          available: true
+          clearable: true
+          help: 从 AI Foundation 已启用的语言模型中选择，自动回复用它生成答复。留空表示不启用自动回复。模型不可用时会静默跳过，不影响访客发消息。
+        - $formkit: textarea
+          name: aiAutoReplyPrompt
+          label: AI 客服提示词
+          value: 你是网站的在线客服助手。请用简洁、友好的中文回答访客的问题，只依据对话内容与常识回答；涉及订单、支付、隐私或你无法确定的问题时，请提示访客等待人工客服回复，不要编造。回复保持在一个自然段内，不要使用 Markdown 格式。
+          rows: 5
+          validation: length:0,2000
+          help: 作为系统提示词传给模型，告诉它如何扮演客服。留空使用默认提示词。

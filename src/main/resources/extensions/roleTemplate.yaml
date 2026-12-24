@@ -1,0 +1,17 @@
+apiVersion: v1alpha1
+kind: Role
+metadata:
+  name: plugin-clawbot-cs-anonymous-role-template
+  labels:
+    halo.run/hidden: "true"
+    halo.run/role-template: "true"
+    rbac.authorization.halo.run/aggregate-to-anonymous: "true"
+  annotations:
+    rbac.authorization.halo.run/module: "ClawBotCustomerServiceAnonymous"
+    rbac.authorization.halo.run/display-name: "微信 ClawBot 前台客服匿名访问"
+rules:
+  # Only the visitor-facing actions. The chatsessions / chatmessages CRDs stay admin-only,
+  # so an anonymous caller can post into its own conversation but cannot read the store.
+  - apiGroups: [ "cs.clawbot.xhhao.com" ]
+    resources: [ "csSessions", "csMessages", "csContact", "csAssets" ]
+    verbs: [ "get", "list", "create" ]

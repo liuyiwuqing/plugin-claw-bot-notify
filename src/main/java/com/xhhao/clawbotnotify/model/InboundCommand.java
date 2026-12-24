@@ -33,6 +33,8 @@ public class InboundCommand extends AbstractExtension {
         AI_CONFIRM,
         AI_APPROVE,
         AI_CANCEL,
+        CS_REPLY,
+        CS_VIEW,
         MARK_HANDLED,
         IGNORE,
         QUOTE_UNRESOLVED,
@@ -68,6 +70,9 @@ public class InboundCommand extends AbstractExtension {
         private String commentName;
         /** Optional Reply selected within the parent comment; absent for top-level comments. */
         private String targetReplyName;
+
+        /** Customer-service conversation this command answers; absent outside the客服 flow. */
+        private String sessionName;
 
         private String bodyRef;
         private String quotedMessageId;
